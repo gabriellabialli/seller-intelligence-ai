@@ -1,38 +1,36 @@
-from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import api_router
-from app.core.config import settings
-from app.database.session import Base, engine
-
-# Importa o módulo models completo para garantir que User e Product registrem no Base.metadata
-import app.models  # noqa: F401
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Cria as tabelas no banco de dados se não existirem
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield
-
+# Importe os roteadores das suas rotas
+from app.api import auth, products, ai 
 
 app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version=settings.VERSION,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    lifespan=lifespan,
+    title="Seller Intelligence AI",
+    version="1.0.0"
 )
 
 # Configuração de CORS
-if settings.BACKEND_CORS_ORIGINS:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[str(origin) for origin in settings.BACKEND_CORS_ORIGINS],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+origins = [
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    "*"
+]
 
-app.include_router(api_router, prefix=settings.API_V1_STR)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Registro dos roteadores na aplicação
+app.include_router(auth.router, prefix="/api/v1/auth", tags=["Auth"])
+app.include_router(products.router, prefix="/api/v1/products", tags=["Products"])
+app.include_router(ai.router, prefix="/api/v1/ai", tags=["AI"])
+
+@app.get("/")
+def read_root():
+    return {"status": "API online", "message": "Seller Intelligence AI rodando!"}

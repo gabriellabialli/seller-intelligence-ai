@@ -1,42 +1,51 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
+from sqlalchemy import select
 
-from app.database.session import get_db
+
+# Substitua a linha 6 por:
+from app.api.deps import get_db
 from app.models.product import Product
 from app.services.ai_service import generate_product_copy
 
 router = APIRouter()
 
-
 @router.post("/generate/{product_id}")
 async def generate_and_apply_copy(
-    product_id: int,
-    db: AsyncSession = Depends(get_db),
+    product_id: int, 
+    db: AsyncSession = Depends(get_db)
 ):
-    # 1. Buscar o produto no banco de dados pelo ID
+    
     result = await db.execute(select(Product).where(Product.id == product_id))
     product = result.scalars().first()
 
+   
     if not product:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Produto não encontrado.",
+            detail=f"Produto com ID {product_id} não foi encontrado no banco de dados."
         )
 
-    # 2. Gerar o título e a descrição com o serviço de IA (Mock)
-    ai_copy = await generate_product_copy(product)
+    try:
+       
+        ai_data = await generate_product_copy(product.title, product.description)
 
-    # 3. Atualizar os campos do produto no banco com a sugestão da IA
-    product.title = ai_copy["generated_title"]
-    product.description = ai_copy["generated_description"]
+        
+        product.title = ai_data["title"]
+        product.description = ai_data["description"]
 
-    # 4. Salvar as alterações no SQLite
-    db.add(product)
-    await db.commit()
-    await db.refresh(product)
+      
+        await db.commit()
+        await db.refresh(product)
 
-    return {
-        "message": "Cópia gerada e aplicada com sucesso no produto!",
-        "product": product,
-    }
+        return {
+            "message": "Cópia gerada e aplicada com sucesso no produto!",
+            "product": product
+        }
+
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro ao processar a requisição de IA: {str(e)}"
+        )
