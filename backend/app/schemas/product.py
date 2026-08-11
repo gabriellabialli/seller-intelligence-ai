@@ -1,26 +1,28 @@
 from typing import Optional
 from pydantic import BaseModel
-from datetime import datetime
 
 
-class ProductCreate(BaseModel):
+class ProductBase(BaseModel):
     title: str
-    description: Optional[str] = None
+    sku: str
     price: float
-    sku: Optional[str] = None
+    description: Optional[str] = None
+
+
+class ProductCreate(ProductBase):
+    pass
 
 
 class ProductUpdate(BaseModel):
     title: Optional[str] = None
-    description: Optional[str] = None
-    price: Optional[float] = None
     sku: Optional[str] = None
+    price: Optional[float] = None
+    description: Optional[str] = None
 
 
-class ProductRead(ProductCreate):
+class ProductRead(ProductBase):
     id: int
-    owner_id: int
-    created_at: datetime
+    owner_id: Optional[int] = None
 
     class Config:
-        from_attributes = True
+        from_attributes = True  
