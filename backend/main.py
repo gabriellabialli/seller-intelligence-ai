@@ -1,3 +1,4 @@
+import os
 import hashlib
 import secrets
 from datetime import datetime
@@ -11,12 +12,17 @@ from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, 
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session, relationship
 
-# Configuração do Banco de Dados SQLite
-SQLALCHEMY_DATABASE_URL = "sqlite:///./sql_app.db"
+# Configuração Flexível do Banco de Dados (SQLite em dev local, PostgreSQL em produção)
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./sql_app.db")
 
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
+# Ajuste automático caso o servidor retorne a URL antiga com "postgres://"
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+# SQLite precisa do argumento check_same_thread, já PostgreSQL/MySQL não
+connect_args = {"check_same_thread": False} if "sqlite" in DATABASE_URL else {}
+
+engine = create_engine(DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -26,7 +32,7 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=True)  # Adicionado campo de nome
+    name = Column(String, nullable=True)
     email = Column(String, unique=True, index=True)
     hashed_password = Column(String)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -53,7 +59,7 @@ Base.metadata.create_all(bind=engine)
 
 # Schemas Pydantic
 class UserCreate(BaseModel):
-    name: Optional[str] = None  # Aceita o nome enviado pelo React
+    name: Optional[str] = None
     email: str
     password: str
 
@@ -135,7 +141,7 @@ def get_current_user(
 
 
 # ==========================================
-# Rotas de Autenticação (Suporta COM e SEM barra no final)
+# Rotas de Autenticação
 # ==========================================
 
 @app.post("/api/v1/auth/register", status_code=201)
@@ -277,3 +283,10 @@ def generate_copy(
         f"Garanta já o seu por apenas R$ {product.price:.2f}! SKU: {product.sku}."
     )
     return {"copy": copy_text}
+
+
+# Execução do servidor respeitando a porta definida pelo ambiente
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run("main:app", host="0.0.0.0", port=port)      
